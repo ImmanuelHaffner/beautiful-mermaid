@@ -8,6 +8,7 @@
 
 import type { NodeShape } from '../types.ts'
 import type { EdgeOccupancy } from './edge-occupancy.ts'
+import type { LayerPlan, Lanes } from './layer-plan.ts'
 
 // Re-export NodeShape for convenience
 export type { NodeShape }
@@ -146,6 +147,8 @@ export interface AsciiConfig {
   mergeMarks?: boolean
   /** Draw vertical arrowheads on the border of the box they enter (Unicode only). */
   borderArrowheads?: boolean
+  /** Place flowchart nodes on the layers of ELK's layered layout, with lanes for long edges. */
+  elkLayers?: boolean
   /** Graph direction: "LR" or "TD". */
   graphDirection: 'LR' | 'TD'
 }
@@ -170,6 +173,10 @@ export interface AsciiGraph {
   bundles: EdgeBundle[]
   /** Cells taken by the edges routed so far, which later edges are routed around. Set during layout. */
   occupancy?: EdgeOccupancy
+  /** Levels, node order and lanes from ELK, which the grid places nodes by when set (`elkLayers`). */
+  layerPlan?: LayerPlan | null
+  /** Where long edges pass their levels. Set during layout when there is a layer plan. */
+  lanes?: Lanes
 }
 
 // ============================================================================

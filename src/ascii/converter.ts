@@ -12,6 +12,7 @@ import type {
 } from './types.ts'
 import { EMPTY_STYLE } from './types.ts'
 import { mkCanvas, mkRoleCanvas } from './canvas.ts'
+import { planLayers } from './layer-plan.ts'
 
 /**
  * Convert a parsed MermaidGraph into an AsciiGraph ready for grid layout.
@@ -93,7 +94,7 @@ export function convertToAsciiGraph(parsed: MermaidGraph, config: AsciiConfig): 
     }
   }
 
-  return {
+  const graph: AsciiGraph = {
     nodes,
     edges,
     canvas: mkCanvas(0, 0),
@@ -107,6 +108,8 @@ export function convertToAsciiGraph(parsed: MermaidGraph, config: AsciiConfig): 
     offsetY: 0,
     bundles: [], // Populated by analyzeEdgeBundles() during layout
   }
+  if (config.elkLayers) graph.layerPlan = planLayers(graph, parsed)
+  return graph
 }
 
 /**

@@ -150,6 +150,9 @@ function canBundle(edges: AsciiEdge[], graph: AsciiGraph): boolean {
     // the nodes in between, or with its junction above the grid.
     if (edge.from.gridCoord!.y >= edge.to.gridCoord!.y) return false
 
+    // A bundle runs from its junction by the shortest way, past the lanes long edges are given.
+    if (graph.lanes?.line.has(edge)) return false
+
     // Don't bundle if edges span different subgraph boundaries
     // (creates complex routing that doesn't look good)
     const fromSg = getNodeSubgraph(graph, edge.from)

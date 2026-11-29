@@ -22,6 +22,7 @@ interface TestCase {
   expected: string
   paddingX: number
   paddingY: number
+  elkLayers: boolean
 }
 
 /**
@@ -29,14 +30,16 @@ interface TestCase {
  * Format:
  *   [paddingX=N]     (optional)
  *   [paddingY=N]     (optional)
+ *   [elkLayers=true] (optional)
  *   <mermaid code>
  *   ---
  *   <expected output>
  */
 function parseTestCase(content: string): TestCase {
-  const tc: TestCase = { mermaid: '', expected: '', paddingX: 5, paddingY: 5 }
+  const tc: TestCase = { mermaid: '', expected: '', paddingX: 5, paddingY: 5, elkLayers: false }
   const lines = content.split('\n')
   const paddingRegex = /^(?:padding([xy]))\s*=\s*(\d+)\s*$/i
+  const elkLayersRegex = /^elkLayers\s*=\s*(true|false)\s*$/i
 
   let inMermaid = true
   let mermaidStarted = false
@@ -52,9 +55,14 @@ function parseTestCase(content: string): TestCase {
     if (inMermaid) {
       const trimmed = line.trim()
 
-      // Before mermaid code starts, parse padding directives and skip blanks
+      // Before mermaid code starts, parse directives and skip blanks
       if (!mermaidStarted) {
         if (trimmed === '') continue
+        const elk = trimmed.match(elkLayersRegex)
+        if (elk) {
+          tc.elkLayers = elk[1]!.toLowerCase() === 'true'
+          continue
+        }
         const match = trimmed.match(paddingRegex)
         if (match) {
           const value = parseInt(match[2]!, 10)
@@ -134,6 +142,7 @@ function runGoldenTests(dir: string, useAscii: boolean): void {
         useAscii,
         paddingX: tc.paddingX,
         paddingY: tc.paddingY,
+        elkLayers: tc.elkLayers,
       })
 
       const normalizedExpected = normalizeWhitespace(tc.expected)

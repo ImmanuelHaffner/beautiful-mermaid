@@ -2,11 +2,11 @@
 // beautiful-mermaid — ASCII renderer public API
 //
 // Renders Mermaid diagrams to ASCII or Unicode box-drawing art.
-// No external dependencies — pure TypeScript.
+// No external dependencies — pure TypeScript, except for the optional ELK
+// layering of flowcharts (`elkLayers`), which uses the SVG renderer's elkjs.
 //
 // Supported diagram types:
 //   - Flowcharts (graph TD / flowchart LR) — grid-based layout with A* pathfinding
-//   - State diagrams (stateDiagram-v2) — same pipeline as flowcharts
 //   - Sequence diagrams (sequenceDiagram) — column-based timeline layout
 //   - Class diagrams (classDiagram) — level-based UML layout
 //   - ER diagrams (erDiagram) — grid layout with crow's foot notation
@@ -65,6 +65,15 @@ export interface AsciiRenderOptions {
    */
   borderArrowheads?: boolean
   /**
+   * Place flowchart nodes on the layers of ELK's layered layout rather than one
+   * level below the first parent placed, in source order. Every edge that does
+   * not close a cycle then points along the flow, the nodes of a level are in
+   * the order ELK found to cross least, and an edge spanning levels gets a lane
+   * through each level it passes, which no box takes. Subgraphs with a direction
+   * of their own are laid out as without it. Default: false
+   */
+  elkLayers?: boolean
+  /**
    * Color mode for output.
    * - 'none': No colors (plain text)
    * - 'auto': Auto-detect (terminal ANSI capabilities, or HTML in browsers)
@@ -98,7 +107,7 @@ function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | '
 /**
  * Render Mermaid diagram text to an ASCII/Unicode string.
  *
- * Synchronous — no async layout engine needed (unlike the SVG renderer).
+ * Synchronous — even with `elkLayers`, ELK runs synchronously here.
  * Auto-detects diagram type from the header line and dispatches to
  * the appropriate renderer.
  *
@@ -133,6 +142,7 @@ export function renderMermaidASCII(
     sourceMarks: options.sourceMarks ?? false,
     mergeMarks: options.mergeMarks ?? false,
     borderArrowheads: options.borderArrowheads ?? false,
+    elkLayers: options.elkLayers ?? false,
     graphDirection: 'TD', // default, overridden for flowcharts below
   }
 

@@ -15,6 +15,7 @@ import { mkCanvas, setCanvasSizeToGrid, setRoleCanvasSizeToGrid } from './canvas
 import { determinePath, determineLabelLine } from './edge-routing.ts'
 import { analyzeEdgeBundles, processBundles } from './edge-bundling.ts'
 import { EdgeOccupancy } from './edge-occupancy.ts'
+import { placePlan } from './layer-plan.ts'
 import { drawBox } from './draw.ts'
 import { maxLineWidth, lineCount } from './multiline-utils.ts'
 import { getShapeDimensions } from './shapes/index.ts'
@@ -393,7 +394,8 @@ export function offsetDrawingForSubgraphs(graph: AsciiGraph): void {
  * 8. Calculate subgraph bounding boxes
  */
 export function createMapping(graph: AsciiGraph): void {
-  placeNodesByLevels(graph)
+  if (graph.layerPlan) graph.lanes = placePlan(graph, graph.layerPlan)
+  else placeNodesByLevels(graph)
   layoutPlacedNodes(graph)
 }
 

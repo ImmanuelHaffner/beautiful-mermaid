@@ -1253,6 +1253,35 @@ function drawSkipOvers(graph: AsciiGraph): void {
   }
 }
 
+/** Source marks by the direction an edge leaves its source: heavy at the box, light along the line. */
+const SOURCE_MARKS: Record<string, string> = { '1,0': '╾', '-1,0': '╼', '0,1': '╿', '0,-1': '╽' }
+
+/**
+ * Mark the first cell of each directed edge after its source with a tapering
+ * stub. An edge with an arrowhead at its start only is marked at its end, and
+ * an undirected or bidirectional one not at all. Only a plain solid line cell
+ * is replaced, so a dotted or thick edge, or one that turns or forks right at
+ * the box, keeps its first cell.
+ */
+function drawSourceMarks(graph: AsciiGraph): void {
+  if (graph.config.useAscii || !graph.config.sourceMarks) return
+  for (const edge of graph.edges) {
+    let path: GridCoord[]
+    if (edge.hasArrowEnd && !edge.hasArrowStart) path = edge.path
+    else if (edge.hasArrowStart && !edge.hasArrowEnd) path = [...edge.path].reverse()
+    else continue
+    if (path.length < 2) continue
+    const start = gridToDrawingCoord(graph, path[0]!)
+    const next = gridToDrawingCoord(graph, path[1]!)
+    const dx = Math.sign(next.x - start.x)
+    const dy = Math.sign(next.y - start.y)
+    if ((dx === 0) === (dy === 0)) continue
+    const x = start.x + dx
+    const y = start.y + dy
+    if (graph.canvas[x]?.[y] === (dx !== 0 ? '─' : '│')) graph.canvas[x]![y] = SOURCE_MARKS[`${dx},${dy}`]!
+  }
+}
+
 /**
  * Main draw function — renders the entire graph onto the canvas.
  * Drawing order matters for correct layering:
@@ -1377,6 +1406,7 @@ export function drawGraph(graph: AsciiGraph): Canvas {
   fillRolesFromCanvases(graph.roleCanvas, labelCanvases, zero, 'text')
 
   drawSkipOvers(graph)
+  drawSourceMarks(graph)
 
   // Draw subgraph labels last (on top)
   for (const sg of graph.subgraphs) {

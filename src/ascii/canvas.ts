@@ -338,6 +338,8 @@ const VERTICAL_FLIP_MAP: Record<string, string> = {
   '┬': '┴', '┴': '┬',
   // Box-start junctions (exit points from node boxes)
   '╵': '╷', '╷': '╵',
+  // Source marks (heavy at the box an edge leaves)
+  '╿': '╽', '╽': '╿',
 }
 
 /**

@@ -42,6 +42,13 @@ export interface AsciiRenderOptions {
   /** Padding inside node boxes. Default: 1 */
   boxBorderPadding?: number
   /**
+   * Mark where a directed edge leaves its source with a stub that tapers from
+   * heavy at the box to light along the line (╾ ╼ ╿ ╽), so that it cannot be
+   * taken for an undirected edge, and lines that merge further on still show
+   * where each came from. Unicode only. Default: false
+   */
+  sourceMarks?: boolean
+  /**
    * Color mode for output.
    * - 'none': No colors (plain text)
    * - 'auto': Auto-detect (terminal ANSI capabilities, or HTML in browsers)
@@ -107,6 +114,7 @@ export function renderMermaidASCII(
     paddingX: options.paddingX ?? 5,
     paddingY: options.paddingY ?? 5,
     boxBorderPadding: options.boxBorderPadding ?? 1,
+    sourceMarks: options.sourceMarks ?? false,
     graphDirection: 'TD', // default, overridden for flowcharts below
   }
 

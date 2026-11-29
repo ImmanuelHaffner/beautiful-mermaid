@@ -140,6 +140,8 @@ export interface AsciiConfig {
   paddingY: number
   /** Padding inside node boxes. Default: 1 */
   boxBorderPadding: number
+  /** Mark the source end of directed edges (Unicode only). */
+  sourceMarks?: boolean
   /** Graph direction: "LR" or "TD". */
   graphDirection: 'LR' | 'TD'
 }

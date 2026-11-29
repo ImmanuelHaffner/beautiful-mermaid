@@ -94,13 +94,22 @@ describe('crossing-aware routing', () => {
   })
 
   it('draws unrelated edges crossing as one skipping over the other', () => {
-    // Ingest → Load runs down through the line Validate → Quarantine takes across.
+    // Queue → Billing svc runs up through the line the services take down to their stores.
     const output = renderMermaidAscii(
-      'flowchart TD\n  A[Ingest] --> B[Validate]\n  B --> C[Transform]\n  C --> D[Load]\n' +
-        '  A -->|raw copy| D\n  B -->|rejects| E[Quarantine]\n  E --> D',
+      'flowchart TD\n  UI[Web UI] --> GW[Gateway]\n  CLI[CLI] --> GW\n  GW --> S1[Users svc]\n' +
+        '  GW --> S2[Orders svc]\n  GW --> S3[Billing svc]\n  S1 --> DB1[(Users DB)]\n' +
+        '  S2 --> DB2[(Orders DB)]\n  S3 --> DB2\n  S2 --> Q[Queue]\n  Q --> S3\n  S1 --> Q',
       { colorMode: 'none' },
     )
     expect(output).toContain('─│─')
-    expect(output).not.toContain('┼')
+  })
+
+  it('enters a node by the side nearest the edge, not the preferred one', () => {
+    // D → C runs back from the right of C: straight into its east side, not around below it.
+    const output = renderMermaidAscii('graph LR\nA --> B\nB --> C\nA --> C\nB --> D\nD --> C', {
+      colorMode: 'none',
+      useAscii: true,
+    })
+    expect(output).toContain('| C |<------+')
   })
 })

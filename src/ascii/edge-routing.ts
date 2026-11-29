@@ -11,7 +11,7 @@ import {
   Up, Down, Left, Right, UpperRight, UpperLeft, LowerRight, LowerLeft, Middle,
   gridCoordDirection,
 } from './types.ts'
-import { BEND_COST, findPath, mergePath } from './pathfinder.ts'
+import { findPath, heuristic, mergePath } from './pathfinder.ts'
 import { getEffectiveDirection, getNodeSubgraph } from './grid.ts'
 
 // ============================================================================
@@ -141,34 +141,40 @@ export function determineStartAndEndDir(
 // Edge path determination
 // ============================================================================
 
+/** The four sides of a node an edge can leave or enter by. */
+const SIDES: readonly Direction[] = [Up, Down, Left, Right]
+
 /**
- * Route `from` → `to`, around the edges recorded in `graph.occupancy` when it is
- * set. Returns the merged path and the extra cost of the edges it runs along or
- * across, 0 for a path that touches none.
+ * Extra cost of each end of a route on another side than the preferred one,
+ * unless the route is the alternative one, so that a route off the preferred
+ * sides must save more than this to win.
  */
-function routeAround(
-  graph: AsciiGraph,
-  edge: AsciiEdge,
-  from: GridCoord,
-  to: GridCoord,
-): { path: GridCoord[]; extra: number } | null {
-  const stepCost = graph.occupancy?.stepCost(edge.from, edge.to)
-  const found = findPath(graph.grid, from, to, stepCost)
-  if (!found) return null
-  // What is left of the cost after its steps and bends is what other edges charged.
-  const merged = mergePath(found.path)
-  const bends = Math.max(merged.length - 2, 0)
-  return { path: merged, extra: found.cost - (found.path.length - 1) - bends * BEND_COST }
+export const SIDE_COST = 2
+
+interface Candidate {
+  startDir: Direction
+  endDir: Direction
+  from: GridCoord
+  to: GridCoord
+  /** Cost of the sides chosen, known before searching */
+  sideCost: number
 }
 
 /**
- * Determine the path for an edge by trying two candidate routes (preferred + alternative)
- * and picking the one that runs along or across fewer earlier edges, then the one
- * with fewer bends. Sets edge.path, edge.startDir, edge.endDir.
+ * Determine the path for an edge: the cheapest route between any side of its
+ * source and any side of its target, counting steps, bends, the charge for
+ * running along or across earlier edges, and `SIDE_COST` for each end on
+ * another side than the flow prefers (the preferred and alternative routes,
+ * which determineStartAndEndDir picks from the nodes' positions, pay none).
+ * Ties go to the preferred route, then the alternative one.
+ * Sets edge.path, edge.startDir, edge.endDir.
  *
- * When both A* paths fail (common for edges crossing subgraph boundaries), falls back
- * to a direct path using the start/end points. This ensures edges always have a path
- * for arrowhead rendering.
+ * Each route is searched with the best total found so far as its budget, in
+ * order of the least it could cost, so most are cut short or never searched.
+ *
+ * When no route is found (common for edges crossing subgraph boundaries), falls back
+ * to a direct path using the preferred start/end points. This ensures edges always
+ * have a path for arrowhead rendering.
  *
  * Uses the effective direction for edge routing, respecting subgraph direction overrides
  * when both source and target are in the same subgraph.
@@ -186,56 +192,65 @@ export function determinePath(graph: AsciiGraph, edge: AsciiEdge): void {
   const [preferredDir, preferredOppositeDir, alternativeDir, alternativeOppositeDir] =
     determineStartAndEndDir(edge, effectiveDir)
 
-  // Try preferred path
-  const prefFrom = gridCoordDirection(edge.from.gridCoord!, preferredDir)
-  const prefTo = gridCoordDirection(edge.to.gridCoord!, preferredOppositeDir)
-  const preferred = routeAround(graph, edge, prefFrom, prefTo)
-
-  // Try alternative path
-  const altFrom = gridCoordDirection(edge.from.gridCoord!, alternativeDir)
-  const altTo = gridCoordDirection(edge.to.gridCoord!, alternativeOppositeDir)
-  const alternative = routeAround(graph, edge, altFrom, altTo)
-
-  // Case 1: Both paths found — pick the one in fewer edges' way, then the simpler one
-  if (preferred && alternative) {
-    const preferPreferred = preferred.extra !== alternative.extra
-      ? preferred.extra < alternative.extra
-      : preferred.path.length <= alternative.path.length
-    if (preferPreferred) {
-      edge.startDir = preferredDir
-      edge.endDir = preferredOppositeDir
-      edge.path = preferred.path
-    } else {
-      edge.startDir = alternativeDir
-      edge.endDir = alternativeOppositeDir
-      edge.path = alternative.path
+  const candidate = (startDir: Direction, endDir: Direction, sideCost: number): Candidate => ({
+    startDir,
+    endDir,
+    from: gridCoordDirection(edge.from.gridCoord!, startDir),
+    to: gridCoordDirection(edge.to.gridCoord!, endDir),
+    sideCost,
+  })
+  const candidates = [
+    candidate(preferredDir, preferredOppositeDir, 0),
+    candidate(alternativeDir, alternativeOppositeDir, 0),
+  ]
+  // A self-loop keeps its two routes; any other pair of sides is open to an edge.
+  if (edge.from !== edge.to) {
+    const isListed = (s: Direction, e: Direction) =>
+      candidates.some(c => dirEquals(c.startDir, s) && dirEquals(c.endDir, e))
+    for (const s of SIDES) {
+      for (const e of SIDES) {
+        if (isListed(s, e)) continue
+        const off = (dirEquals(s, preferredDir) ? 0 : 1) + (dirEquals(e, preferredOppositeDir) ? 0 : 1)
+        candidates.push(candidate(s, e, off * SIDE_COST))
+      }
     }
+  }
+
+  // Search the routes that could cost least first, so the budget tightens early.
+  const lowerBound = (c: Candidate) => c.sideCost + heuristic(c.from, c.to)
+  const order = candidates.map((_, i) => i).sort((a, b) =>
+    lowerBound(candidates[a]!) - lowerBound(candidates[b]!) || a - b)
+
+  const stepCost = graph.occupancy?.stepCost(edge.from, edge.to)
+  let best: { index: number; total: number; path: GridCoord[] } | null = null
+  for (const i of order) {
+    const c = candidates[i]!
+    // A route tying the best one still wins if it comes earlier, so ties are searched.
+    if (best && lowerBound(c) > best.total) break
+    const budget = best ? best.total - c.sideCost : Infinity
+    const found = findPath(graph.grid, c.from, c.to, stepCost, budget)
+    if (!found) continue
+    const total = found.cost + c.sideCost
+    if (!best || total < best.total || (total === best.total && i < best.index)) {
+      best = { index: i, total, path: found.path }
+    }
+  }
+
+  if (best) {
+    const c = candidates[best.index]!
+    edge.startDir = c.startDir
+    edge.endDir = c.endDir
+    edge.path = mergePath(best.path)
     return
   }
 
-  // Case 2: Only preferred path found
-  if (preferred) {
-    edge.startDir = preferredDir
-    edge.endDir = preferredOppositeDir
-    edge.path = preferred.path
-    return
-  }
-
-  // Case 3: Only alternative path found
-  if (alternative) {
-    edge.startDir = alternativeDir
-    edge.endDir = alternativeOppositeDir
-    edge.path = alternative.path
-    return
-  }
-
-  // Case 4: Both paths failed — create a direct fallback path
+  // No route found — create a direct fallback path
   // This happens for edges crossing subgraph boundaries where A* can't find
   // a clear route. We create a direct path from source to target exit points
   // so arrowheads can still be rendered correctly.
   edge.startDir = preferredDir
   edge.endDir = preferredOppositeDir
-  edge.path = [prefFrom, prefTo]
+  edge.path = [candidates[0]!.from, candidates[0]!.to]
 }
 
 /**

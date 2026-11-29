@@ -181,12 +181,17 @@ function stateKey(c: GridCoord, heading: number): string {
  * endpoints, widened by `SEARCH_MARGIN`. The grid is otherwise unbounded, so an
  * unreachable target (e.g. a cell above a node on row 0, enclosed by the node
  * and the grid's edge) would make A* expand cells until memory runs out.
+ *
+ * With `maxCost`, paths costing more are not searched, and null is returned
+ * when every path does. Since the heuristic is consistent, no cell costing more
+ * than that is ever expanded, so the search stops as soon as one would be.
  */
 export function findPath(
   grid: Map<string, AsciiNode>,
   from: GridCoord,
   to: GridCoord,
   stepCost?: StepCost,
+  maxCost = Infinity,
 ): FoundPath | null {
   let maxX = Math.max(from.x, to.x)
   let maxY = Math.max(from.y, to.y)
@@ -199,6 +204,7 @@ export function findPath(
   maxY += SEARCH_MARGIN
 
   const pq = new MinHeap()
+  if (heuristic(from, to) > maxCost) return null
   pq.push({ coord: from, heading: -1, priority: heuristic(from, to) })
 
   const startKey = stateKey(from, -1)
@@ -248,11 +254,14 @@ export function findPath(
       const nextKey = stateKey(next, d)
       const existingCost = costSoFar.get(nextKey)
 
+      const priority = newCost + heuristic(next, to, dir)
+      if (priority > maxCost) continue
+
       if (existingCost === undefined || newCost < existingCost) {
         costSoFar.set(nextKey, newCost)
         cameFrom.set(nextKey, currentKey)
         cellOf.set(nextKey, next)
-        pq.push({ coord: next, heading: d, priority: newCost + heuristic(next, to, dir) })
+        pq.push({ coord: next, heading: d, priority })
       }
     }
   }

@@ -56,6 +56,13 @@ describe('findPath', () => {
     expect(found.path.length).toBe(7)
     expect(found.cost).toBe(6 + BEND_COST)
   })
+
+  it('finds the same path within its budget, and none over it', () => {
+    const grid = gridWithNode(2, 2)
+    const free = findPath(grid, { x: 0, y: 3 }, { x: 6, y: 4 })!
+    expect(findPath(grid, { x: 0, y: 3 }, { x: 6, y: 4 }, undefined, free.cost)).toEqual(free)
+    expect(findPath(grid, { x: 0, y: 3 }, { x: 6, y: 4 }, undefined, free.cost - 1)).toBeNull()
+  })
 })
 
 describe('heuristic', () => {

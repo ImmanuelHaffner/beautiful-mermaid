@@ -309,13 +309,28 @@ export function determineLabelLine(graph: AsciiGraph, edge: AsciiEdge): void {
     }
   }
 
-  // Ensure column at midpoint is wide enough for the label
+  // Ensure column at midpoint is wide enough for the label. A node's box is
+  // centred in its border columns, so widening one would shift the box sideways,
+  // over lines beside it: take the column nearest the midpoint that holds none.
   const minX = Math.min(largestLine[0].x, largestLine[1].x)
   const maxX = Math.max(largestLine[0].x, largestLine[1].x)
   const middleX = minX + Math.floor((maxX - minX) / 2)
+  const borders = new Set<number>()
+  for (const node of graph.nodes) {
+    if (node.gridCoord) borders.add(node.gridCoord.x).add(node.gridCoord.x + 2)
+  }
+  let labelX = middleX
+  for (let offset = 0; offset <= maxX - minX; offset++) {
+    const candidates = [middleX - offset, middleX + offset].filter(x => x >= minX && x <= maxX)
+    const free = candidates.find(x => !borders.has(x))
+    if (free !== undefined) {
+      labelX = free
+      break
+    }
+  }
 
-  const current = graph.columnWidth.get(middleX) ?? 0
-  graph.columnWidth.set(middleX, Math.max(current, lenLabel + 2))
+  const current = graph.columnWidth.get(labelX) ?? 0
+  graph.columnWidth.set(labelX, Math.max(current, lenLabel + 2))
 
   edge.labelLine = [largestLine[0], largestLine[1]]
 }

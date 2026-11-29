@@ -393,6 +393,15 @@ export function offsetDrawingForSubgraphs(graph: AsciiGraph): void {
  * 8. Calculate subgraph bounding boxes
  */
 export function createMapping(graph: AsciiGraph): void {
+  placeNodesByLevels(graph)
+  layoutPlacedNodes(graph)
+}
+
+/**
+ * Place roots on the first level, then each node one level below the first
+ * placed parent that reaches it, beside the last node placed on that level.
+ */
+function placeNodesByLevels(graph: AsciiGraph): void {
   const dir = graph.config.graphDirection
   const highestPositionPerLevel: number[] = new Array(100).fill(0)
 
@@ -524,7 +533,10 @@ export function createMapping(graph: AsciiGraph): void {
     // Safety: break if no progress made (handles disconnected nodes)
     if (placedCount === prevCount) break
   }
+}
 
+/** Size the grid around the placed nodes, route the edges and draw the boxes. */
+function layoutPlacedNodes(graph: AsciiGraph): void {
   // Compute column widths and row heights
   for (const node of graph.nodes) {
     setColumnWidth(graph, node)

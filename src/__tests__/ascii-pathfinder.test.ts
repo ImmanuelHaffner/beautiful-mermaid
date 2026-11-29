@@ -2,7 +2,7 @@
  * Tests for the A* edge router of the ASCII renderer.
  */
 import { describe, it, expect } from 'bun:test'
-import { getPath } from '../ascii/pathfinder.ts'
+import { getPath, findPath } from '../ascii/pathfinder.ts'
 import { renderMermaidAscii } from '../ascii/index.ts'
 import type { AsciiNode } from '../ascii/types.ts'
 import { gridKey } from '../ascii/types.ts'
@@ -28,6 +28,26 @@ describe('getPath', () => {
   it('gives up on an unreachable target instead of searching forever', () => {
     // Negative coordinates are never free, so (1,-1) cannot be reached.
     expect(getPath(gridWithNode(0, 0), { x: 1, y: 5 }, { x: 1, y: -1 })).toBeNull()
+  })
+})
+
+describe('findPath', () => {
+  it('costs one per step without a step cost', () => {
+    expect(findPath(new Map(), { x: 0, y: 0 }, { x: 3, y: 0 })).toEqual({
+      path: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
+      cost: 3,
+    })
+  })
+
+  it('detours around expensive cells', () => {
+    // Column 1, rows 0-1, is expensive; row 2 is not, so the path dips below.
+    const found = findPath(new Map(), { x: 0, y: 0 }, { x: 2, y: 0 }, c => (c.x === 1 && c.y < 2 ? 10 : 0))
+    expect(found!.path.some(c => c.x === 1 && c.y < 2)).toBe(false)
+    expect(found!.cost).toBe(6)
+  })
+
+  it('never charges for entering the target', () => {
+    expect(findPath(new Map(), { x: 0, y: 0 }, { x: 1, y: 0 }, () => 10)!.cost).toBe(1)
   })
 })
 

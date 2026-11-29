@@ -121,19 +121,44 @@ function isFreeInGrid(grid: Map<string, AsciiNode>, c: GridCoord): boolean {
 const SEARCH_MARGIN = 2
 
 /**
+ * Extra cost, beyond the one every step costs, of stepping into `cell` while
+ * moving in `dir`. It must never be negative, so the heuristic stays admissible.
+ */
+export type StepCost = (cell: GridCoord, dir: GridCoord) => number
+
+/** A path found by `findPath`, and what it cost, steps and extra costs together. */
+export interface FoundPath {
+  path: GridCoord[]
+  cost: number
+}
+
+/**
  * Find a path from `from` to `to` on the grid using A*.
  * Returns the path as an array of GridCoords, or null if no path exists.
- *
- * The search is confined to the bounding box of the occupied grid and both
- * endpoints, widened by `SEARCH_MARGIN`. The grid is otherwise unbounded, so an
- * unreachable target (e.g. a cell above a node on row 0, enclosed by the node
- * and the grid's edge) would make A* expand cells until memory runs out.
  */
 export function getPath(
   grid: Map<string, AsciiNode>,
   from: GridCoord,
   to: GridCoord,
 ): GridCoord[] | null {
+  return findPath(grid, from, to)?.path ?? null
+}
+
+/**
+ * Find the cheapest path from `from` to `to` on the grid using A*, where each
+ * step costs 1 plus `stepCost`, if given, of the cell it enters (never of `to`).
+ *
+ * The search is confined to the bounding box of the occupied grid and both
+ * endpoints, widened by `SEARCH_MARGIN`. The grid is otherwise unbounded, so an
+ * unreachable target (e.g. a cell above a node on row 0, enclosed by the node
+ * and the grid's edge) would make A* expand cells until memory runs out.
+ */
+export function findPath(
+  grid: Map<string, AsciiNode>,
+  from: GridCoord,
+  to: GridCoord,
+  stepCost?: StepCost,
+): FoundPath | null {
   let maxX = Math.max(from.x, to.x)
   let maxY = Math.max(from.y, to.y)
   for (const key of grid.keys()) {
@@ -164,7 +189,7 @@ export function getPath(
         path.unshift(c)
         c = cameFrom.get(gridKey(c)) ?? null
       }
-      return path
+      return { path, cost: costSoFar.get(gridKey(current))! }
     }
 
     const currentCost = costSoFar.get(gridKey(current))!
@@ -180,7 +205,8 @@ export function getPath(
         continue
       }
 
-      const newCost = currentCost + 1
+      const extra = stepCost && !gridCoordEquals(next, to) ? stepCost(next, dir) : 0
+      const newCost = currentCost + 1 + extra
       const nextKey = gridKey(next)
       const existingCost = costSoFar.get(nextKey)
 

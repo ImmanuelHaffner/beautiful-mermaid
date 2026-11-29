@@ -55,6 +55,32 @@ describe('EdgeOccupancy', () => {
   })
 })
 
+describe('EdgeOccupancy.crossings', () => {
+  // A → C along row 2, and B → D down column 2, crossing at (2,2).
+  const across = [{ x: 0, y: 2 }, { x: 4, y: 2 }]
+  const down = [{ x: 2, y: 0 }, { x: 2, y: 4 }]
+
+  function crossings(pairs: string[], downPath = down): { x: number; y: number }[] {
+    const edges = new Set(pairs)
+    const occ = new EdgeOccupancy((f, t) => edges.has(f.name + t.name))
+    occ.record(A, C, across)
+    occ.record(B, D, downPath)
+    return occ.crossings()
+  }
+
+  it('finds where unrelated edges cross', () => {
+    expect(crossings(['AC', 'BD'])).toEqual([{ x: 2, y: 2 }])
+  })
+
+  it('leaves crossings of complete edges alone', () => {
+    expect(crossings(['AC', 'AD', 'BC', 'BD'])).toEqual([])
+  })
+
+  it('leaves cells where a line turns alone', () => {
+    expect(crossings(['AC', 'BD'], [{ x: 2, y: 0 }, { x: 2, y: 2 }, { x: 4, y: 2 }])).toEqual([])
+  })
+})
+
 describe('crossing-aware routing', () => {
   it('draws an edge back into a chain on a line of its own', () => {
     // D → C used to run back along B → D, so the drawing showed four edges, not five.
@@ -65,5 +91,16 @@ describe('crossing-aware routing', () => {
     })
     const arrowheads = [...output].filter(ch => ch === '>' || ch === '<' || ch === '^' || ch === 'v').length
     expect(arrowheads).toBe(5)
+  })
+
+  it('draws unrelated edges crossing as one skipping over the other', () => {
+    // Ingest → Load runs down through the line Validate → Quarantine takes across.
+    const output = renderMermaidAscii(
+      'flowchart TD\n  A[Ingest] --> B[Validate]\n  B --> C[Transform]\n  C --> D[Load]\n' +
+        '  A -->|raw copy| D\n  B -->|rejects| E[Quarantine]\n  E --> D',
+      { colorMode: 'none' },
+    )
+    expect(output).toContain('─│─')
+    expect(output).not.toContain('┼')
   })
 })

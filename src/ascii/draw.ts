@@ -1252,6 +1252,22 @@ function fillRolesForNodeBox(
  *
  * Also fills the roleCanvas with character roles for colored output.
  */
+/**
+ * Where unrelated edges cross, merging their lines made a `┼`, which reads as
+ * a junction. Draw the line running with the flow straight through instead, so
+ * the other one visibly breaks and skips over it: `─│─` in TD, `│` over `─` in LR.
+ * Only a bare `┼` is replaced, never a label or an arrowhead drawn on top.
+ */
+function drawSkipOvers(graph: AsciiGraph): void {
+  if (graph.config.useAscii || !graph.occupancy) return
+  const through = graph.config.graphDirection === 'LR' ? '─' : '│'
+  for (const cell of graph.occupancy.crossings()) {
+    const { x, y } = gridToDrawingCoord(graph, cell)
+    if (graph.canvas[x]?.[y] === '┼') graph.canvas[x]![y] = through
+  }
+}
+
+
 export function drawGraph(graph: AsciiGraph): Canvas {
   const useAscii = graph.config.useAscii
   const zero: DrawingCoord = { x: 0, y: 0 }
@@ -1360,6 +1376,8 @@ export function drawGraph(graph: AsciiGraph): Canvas {
 
   graph.canvas = mergeCanvases(graph.canvas, zero, useAscii, ...labelCanvases)
   fillRolesFromCanvases(graph.roleCanvas, labelCanvases, zero, 'text')
+
+  drawSkipOvers(graph)
 
   // Draw subgraph labels last (on top)
   for (const sg of graph.subgraphs) {

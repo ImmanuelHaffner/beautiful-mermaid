@@ -16,7 +16,7 @@
 // EdgeOccupancy records the cells every routed edge runs through and prices
 // them for the edges routed after it: running along edges it would not be
 // complete with costs much more than crossing them, since a crossing is drawn
-// with a glyph that shows the lines do not connect.
+// as one line skipping over the other, which shows they do not connect.
 // ============================================================================
 
 import type { AsciiNode, GridCoord } from './types.ts'
@@ -109,5 +109,25 @@ export class EdgeOccupancy {
       }
       return cost
     }
+  }
+
+  /**
+   * Cells where edges cross without connecting: lines pass straight through
+   * horizontally and vertically, none of them turns, starts or ends there, and
+   * no horizontal one is complete with a vertical one. Lines running the same
+   * way may still share the cell.
+   */
+  crossings(): GridCoord[] {
+    const out: GridCoord[] = []
+    for (const [key, list] of this.cells) {
+      if (list.some(u => u.bend)) continue
+      const across = list.filter(u => u.horizontal)
+      const down = list.filter(u => u.vertical)
+      if (across.length === 0 || down.length === 0) continue
+      if (across.some(h => down.some(v => this.compatible(h.from, h.to, v)))) continue
+      const comma = key.indexOf(',')
+      out.push({ x: Number(key.slice(0, comma)), y: Number(key.slice(comma + 1)) })
+    }
+    return out
   }
 }

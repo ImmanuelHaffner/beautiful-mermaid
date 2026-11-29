@@ -1239,20 +1239,6 @@ function fillRolesForNodeBox(
 }
 
 /**
- * Main draw function — renders the entire graph onto the canvas.
- * Drawing order matters for correct layering:
- * 1. Subgraph borders (bottom layer)
- * 2. Node boxes
- * 3. Edge paths (lines)
- * 4. Edge corners
- * 5. Arrowheads
- * 6. Box-start junctions
- * 7. Edge labels
- * 8. Subgraph labels (top layer)
- *
- * Also fills the roleCanvas with character roles for colored output.
- */
-/**
  * Where unrelated edges cross, merging their lines made a `┼`, which reads as
  * a junction. Draw the line running with the flow straight through instead, so
  * the other one visibly breaks and skips over it: `─│─` in TD, `│` over `─` in LR.
@@ -1267,7 +1253,20 @@ function drawSkipOvers(graph: AsciiGraph): void {
   }
 }
 
-
+/**
+ * Main draw function — renders the entire graph onto the canvas.
+ * Drawing order matters for correct layering:
+ * 1. Subgraph borders (bottom layer)
+ * 2. Node boxes
+ * 3. Edge paths (lines)
+ * 4. Edge corners
+ * 5. Arrowheads
+ * 6. Box-start junctions
+ * 7. Edge labels
+ * 8. Subgraph labels (top layer)
+ *
+ * Also fills the roleCanvas with character roles for colored output.
+ */
 export function drawGraph(graph: AsciiGraph): Canvas {
   const useAscii = graph.config.useAscii
   const zero: DrawingCoord = { x: 0, y: 0 }

@@ -115,14 +115,35 @@ function isFreeInGrid(grid: Map<string, AsciiNode>, c: GridCoord): boolean {
 }
 
 /**
+ * How far beyond the occupied grid, and beyond both endpoints, a path may stray.
+ * One cell is enough to route around the outermost node; the second is slack.
+ */
+const SEARCH_MARGIN = 2
+
+/**
  * Find a path from `from` to `to` on the grid using A*.
  * Returns the path as an array of GridCoords, or null if no path exists.
+ *
+ * The search is confined to the bounding box of the occupied grid and both
+ * endpoints, widened by `SEARCH_MARGIN`. The grid is otherwise unbounded, so an
+ * unreachable target (e.g. a cell above a node on row 0, enclosed by the node
+ * and the grid's edge) would make A* expand cells until memory runs out.
  */
 export function getPath(
   grid: Map<string, AsciiNode>,
   from: GridCoord,
   to: GridCoord,
 ): GridCoord[] | null {
+  let maxX = Math.max(from.x, to.x)
+  let maxY = Math.max(from.y, to.y)
+  for (const key of grid.keys()) {
+    const comma = key.indexOf(',')
+    maxX = Math.max(maxX, Number(key.slice(0, comma)))
+    maxY = Math.max(maxY, Number(key.slice(comma + 1)))
+  }
+  maxX += SEARCH_MARGIN
+  maxY += SEARCH_MARGIN
+
   const pq = new MinHeap()
   pq.push({ coord: from, priority: 0 })
 
@@ -153,6 +174,9 @@ export function getPath(
 
       // Allow moving to the destination even if it's occupied (it's a node boundary)
       if (!isFreeInGrid(grid, next) && !gridCoordEquals(next, to)) {
+        continue
+      }
+      if (next.x > maxX || next.y > maxY) {
         continue
       }
 

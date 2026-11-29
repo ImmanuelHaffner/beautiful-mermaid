@@ -128,7 +128,8 @@ export function analyzeEdgeBundles(graph: AsciiGraph): EdgeBundle[] {
 /**
  * Check if a group of edges can be bundled together.
  * Returns false if edges have different styles, any have labels,
- * or if the edges span subgraph boundaries (which creates complex routing).
+ * any runs against the flow, or if the edges span subgraph boundaries
+ * (which creates complex routing).
  */
 function canBundle(edges: AsciiEdge[], graph: AsciiGraph): boolean {
   if (edges.length < 2) return false
@@ -143,6 +144,11 @@ function canBundle(edges: AsciiEdge[], graph: AsciiGraph): boolean {
 
     // Edges with labels can't be bundled (labels would overlap at junction)
     if (edge.text.length > 0) return false
+
+    // Bundles leave the source at its bottom and enter the target at its top,
+    // so a back edge (source at or below its target) would be routed through
+    // the nodes in between, or with its junction above the grid.
+    if (edge.from.gridCoord!.y >= edge.to.gridCoord!.y) return false
 
     // Don't bundle if edges span different subgraph boundaries
     // (creates complex routing that doesn't look good)

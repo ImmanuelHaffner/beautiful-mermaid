@@ -33,11 +33,20 @@ describe('getPath', () => {
 
 describe('edge routing', () => {
   it('terminates on a back edge into a root node', () => {
-    // Two edges into the root `I` form a fan-in bundle whose junction lies above row 0.
+    // Two edges into the root `I` would form a fan-in bundle whose junction lies above row 0.
     const output = renderMermaidAscii(
       'flowchart TD\n  I --> F\n  F --> P\n  P --> I\n  F --> E\n  E --> I',
       { colorMode: 'none' },
     )
     expect(output).toContain('E')
+  })
+
+  it('does not route back edges through the nodes they skip', () => {
+    const output = renderMermaidAscii(
+      'flowchart TD\n  Idle --> Fetch\n  Fetch --> Write\n  Write --> Idle\n  Fetch --> Error\n  Error --> Idle',
+      { colorMode: 'none' },
+    )
+    // A line drawn through a box splits its label, e.g. `Id│e`.
+    for (const label of ['Idle', 'Fetch', 'Write', 'Error']) expect(output).toContain(label)
   })
 })

@@ -15,6 +15,8 @@ import { gridKey, gridCoordEquals } from './types.ts'
 
 interface PQItem {
   coord: GridCoord
+  /** The move that entered `coord`, an index into MOVE_DIRS, or -1 for none. */
+  heading: number
   priority: number
 }
 
@@ -83,17 +85,36 @@ class MinHeap {
 // A* heuristic
 // ============================================================================
 
+/** Cost of a bend, a step that leaves a cell in another direction than it entered. */
+export const BEND_COST = 1
+
 /**
- * Manhattan distance with a +1 penalty when both dx and dy are non-zero.
- * This encourages the pathfinder to prefer straight lines and minimize corners.
+ * A lower bound on the cost from `a`, heading in `heading` (or nowhere yet),
+ * to `b`: the Manhattan distance, plus a bend for each turn any path must take.
+ * A target in neither the row nor the column of `a` needs one turn; so does one
+ * straight ahead on the other axis; one behind, or off-axis with the heading
+ * pointing away on both axes, needs two. The bound never overestimates, and
+ * drops by at most a step's cost per step, so A* returns a cheapest path.
  */
-export function heuristic(a: GridCoord, b: GridCoord): number {
-  const absX = Math.abs(a.x - b.x)
-  const absY = Math.abs(a.y - b.y)
-  if (absX === 0 || absY === 0) {
-    return absX + absY
+export function heuristic(a: GridCoord, b: GridCoord, heading?: GridCoord): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const distance = Math.abs(dx) + Math.abs(dy)
+  if (distance === 0) return 0
+  let turns: number
+  if (!heading) {
+    turns = dx !== 0 && dy !== 0 ? 1 : 0
+  } else {
+    // Whether the heading already makes progress along x, or along y
+    const alongX = heading.x !== 0 && Math.sign(dx) === heading.x
+    const alongY = heading.y !== 0 && Math.sign(dy) === heading.y
+    if (dx === 0 || dy === 0) {
+      turns = alongX || alongY ? 0 : heading.x !== 0 ? (dx === 0 ? 1 : 2) : dy === 0 ? 1 : 2
+    } else {
+      turns = alongX || alongY ? 1 : 2
+    }
   }
-  return absX + absY + 1
+  return distance + turns * BEND_COST
 }
 
 // ============================================================================
@@ -122,11 +143,11 @@ const SEARCH_MARGIN = 2
 
 /**
  * Extra cost, beyond the one every step costs, of stepping into `cell` while
- * moving in `dir`. It must never be negative, so the heuristic stays admissible.
+ * moving in `dir`. It must never be negative, so the heuristic stays a lower bound.
  */
 export type StepCost = (cell: GridCoord, dir: GridCoord) => number
 
-/** A path found by `findPath`, and what it cost, steps and extra costs together. */
+/** A path found by `findPath`, and what it cost: steps, bends and extra costs together. */
 export interface FoundPath {
   path: GridCoord[]
   cost: number
@@ -144,9 +165,17 @@ export function getPath(
   return findPath(grid, from, to)?.path ?? null
 }
 
+/** Search state: a cell, and the move that entered it (an index into MOVE_DIRS, -1 for none). */
+function stateKey(c: GridCoord, heading: number): string {
+  return `${c.x},${c.y},${heading}`
+}
+
 /**
  * Find the cheapest path from `from` to `to` on the grid using A*, where each
- * step costs 1 plus `stepCost`, if given, of the cell it enters (never of `to`).
+ * step costs 1, plus `BEND_COST` if it turns (twice that if it reverses), plus
+ * `stepCost`, if given, of the cell it enters (never of `to`). The first step
+ * is free to go any way. Counting bends as cost makes the straightest of the
+ * shortest paths the cheapest, so the heuristic can be a true lower bound.
  *
  * The search is confined to the bounding box of the occupied grid and both
  * endpoints, widened by `SEARCH_MARGIN`. The grid is otherwise unbounded, so an
@@ -170,31 +199,35 @@ export function findPath(
   maxY += SEARCH_MARGIN
 
   const pq = new MinHeap()
-  pq.push({ coord: from, priority: 0 })
+  pq.push({ coord: from, heading: -1, priority: heuristic(from, to) })
 
-  const costSoFar = new Map<string, number>()
-  costSoFar.set(gridKey(from), 0)
-
-  const cameFrom = new Map<string, GridCoord | null>()
-  cameFrom.set(gridKey(from), null)
+  const startKey = stateKey(from, -1)
+  const costSoFar = new Map<string, number>([[startKey, 0]])
+  const cameFrom = new Map<string, string | null>([[startKey, null]])
+  const cellOf = new Map<string, GridCoord>([[startKey, from]])
+  const closed = new Set<string>()
 
   while (pq.length > 0) {
-    const current = pq.pop()!.coord
+    const { coord: current, heading } = pq.pop()!
+    const currentKey = stateKey(current, heading)
+    if (closed.has(currentKey)) continue
+    closed.add(currentKey)
 
     if (gridCoordEquals(current, to)) {
       // Reconstruct path by walking backwards through cameFrom
       const path: GridCoord[] = []
-      let c: GridCoord | null = current
-      while (c !== null) {
-        path.unshift(c)
-        c = cameFrom.get(gridKey(c)) ?? null
+      let k: string | null = currentKey
+      while (k !== null) {
+        path.unshift(cellOf.get(k)!)
+        k = cameFrom.get(k) ?? null
       }
-      return { path, cost: costSoFar.get(gridKey(current))! }
+      return { path, cost: costSoFar.get(currentKey)! }
     }
 
-    const currentCost = costSoFar.get(gridKey(current))!
+    const currentCost = costSoFar.get(currentKey)!
 
-    for (const dir of MOVE_DIRS) {
+    for (let d = 0; d < MOVE_DIRS.length; d++) {
+      const dir = MOVE_DIRS[d]!
       const next: GridCoord = { x: current.x + dir.x, y: current.y + dir.y }
 
       // Allow moving to the destination even if it's occupied (it's a node boundary)
@@ -205,16 +238,21 @@ export function findPath(
         continue
       }
 
+      let turn = 0
+      if (heading >= 0 && d !== heading) {
+        const h = MOVE_DIRS[heading]!
+        turn = h.x === -dir.x && h.y === -dir.y ? 2 * BEND_COST : BEND_COST
+      }
       const extra = stepCost && !gridCoordEquals(next, to) ? stepCost(next, dir) : 0
-      const newCost = currentCost + 1 + extra
-      const nextKey = gridKey(next)
+      const newCost = currentCost + 1 + turn + extra
+      const nextKey = stateKey(next, d)
       const existingCost = costSoFar.get(nextKey)
 
       if (existingCost === undefined || newCost < existingCost) {
         costSoFar.set(nextKey, newCost)
-        const priority = newCost + heuristic(next, to)
-        pq.push({ coord: next, priority })
-        cameFrom.set(nextKey, current)
+        cameFrom.set(nextKey, currentKey)
+        cellOf.set(nextKey, next)
+        pq.push({ coord: next, heading: d, priority: newCost + heuristic(next, to, dir) })
       }
     }
   }

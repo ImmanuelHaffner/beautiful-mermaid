@@ -2,7 +2,7 @@
  * Tests for the A* edge router of the ASCII renderer.
  */
 import { describe, it, expect } from 'bun:test'
-import { getPath, findPath } from '../ascii/pathfinder.ts'
+import { getPath, findPath, heuristic, BEND_COST } from '../ascii/pathfinder.ts'
 import { renderMermaidAscii } from '../ascii/index.ts'
 import type { AsciiNode } from '../ascii/types.ts'
 import { gridKey } from '../ascii/types.ts'
@@ -43,11 +43,49 @@ describe('findPath', () => {
     // Column 1, rows 0-1, is expensive; row 2 is not, so the path dips below.
     const found = findPath(new Map(), { x: 0, y: 0 }, { x: 2, y: 0 }, c => (c.x === 1 && c.y < 2 ? 10 : 0))
     expect(found!.path.some(c => c.x === 1 && c.y < 2)).toBe(false)
-    expect(found!.cost).toBe(6)
+    // Six steps, and two bends: down, then across, then up
+    expect(found!.cost).toBe(6 + 2 * BEND_COST)
   })
 
   it('never charges for entering the target', () => {
     expect(findPath(new Map(), { x: 0, y: 0 }, { x: 1, y: 0 }, () => 10)!.cost).toBe(1)
+  })
+
+  it('takes the straightest of the shortest paths', () => {
+    const found = findPath(new Map(), { x: 0, y: 0 }, { x: 3, y: 3 })!
+    expect(found.path.length).toBe(7)
+    expect(found.cost).toBe(6 + BEND_COST)
+  })
+})
+
+describe('heuristic', () => {
+  const HEADINGS = [undefined, { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]
+  const to = { x: 3, y: 3 }
+
+  it('is exact on an empty grid', () => {
+    for (let x = 0; x <= 6; x++) {
+      for (let y = 0; y <= 6; y++) {
+        expect(findPath(new Map(), { x, y }, to)!.cost).toBe(heuristic({ x, y }, to))
+      }
+    }
+  })
+
+  it('drops by no more than a step costs', () => {
+    // Consistency: h(a) <= cost(a → b) + h(b) for every move, from every heading.
+    for (let x = 0; x <= 6; x++) {
+      for (let y = 0; y <= 6; y++) {
+        for (const heading of HEADINGS) {
+          for (const dir of HEADINGS.slice(1) as { x: number; y: number }[]) {
+            const reverse = heading && heading.x === -dir.x && heading.y === -dir.y
+            const turn = !heading || (heading.x === dir.x && heading.y === dir.y) ? 0 : reverse ? 2 : 1
+            const step = 1 + turn * BEND_COST
+            const a = { x, y }
+            const b = { x: x + dir.x, y: y + dir.y }
+            expect(heuristic(a, to, heading)).toBeLessThanOrEqual(step + heuristic(b, to, dir))
+          }
+        }
+      }
+    }
   })
 })
 

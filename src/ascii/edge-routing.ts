@@ -11,7 +11,7 @@ import {
   Up, Down, Left, Right, UpperRight, UpperLeft, LowerRight, LowerLeft, Middle,
   gridCoordDirection,
 } from './types.ts'
-import { findPath, mergePath } from './pathfinder.ts'
+import { BEND_COST, findPath, mergePath } from './pathfinder.ts'
 import { getEffectiveDirection, getNodeSubgraph } from './grid.ts'
 
 // ============================================================================
@@ -155,7 +155,10 @@ function routeAround(
   const stepCost = graph.occupancy?.stepCost(edge.from, edge.to)
   const found = findPath(graph.grid, from, to, stepCost)
   if (!found) return null
-  return { path: mergePath(found.path), extra: found.cost - (found.path.length - 1) }
+  // What is left of the cost after its steps and bends is what other edges charged.
+  const merged = mergePath(found.path)
+  const bends = Math.max(merged.length - 2, 0)
+  return { path: merged, extra: found.cost - (found.path.length - 1) - bends * BEND_COST }
 }
 
 /**

@@ -3,9 +3,10 @@
  * routing avoids merging lines that would suggest connections that do not exist.
  */
 import { describe, it, expect } from 'bun:test'
-import { EdgeOccupancy, OVERLAP_COST, CROSSING_COST } from '../ascii/edge-occupancy.ts'
+import { EdgeOccupancy, OVERLAP_COST, CROSSING_COST, MIXED_SIDE_COST } from '../ascii/edge-occupancy.ts'
 import { renderMermaidAscii } from '../ascii/index.ts'
 import type { AsciiNode } from '../ascii/types.ts'
+import { Up, Down, Left, Right } from '../ascii/types.ts'
 
 const node = (name: string) => ({ name }) as AsciiNode
 const [A, B, C, D] = ['A', 'B', 'C', 'D'].map(node) as [AsciiNode, AsciiNode, AsciiNode, AsciiNode]
@@ -80,6 +81,34 @@ describe('EdgeOccupancy.crossings', () => {
     expect(crossings(['AC', 'BD'], [{ x: 2, y: 0 }, { x: 2, y: 2 }, { x: 4, y: 2 }])).toEqual([])
   })
 })
+
+describe('EdgeOccupancy side costs', () => {
+  // B → A enters A from the east.
+  const occ = new EdgeOccupancy(() => true)
+  occ.recordSides(B, Left, A, Right)
+
+  it('charges for leaving by a side an edge enters by', () => {
+    expect(occ.sideCost(A, Right, C, Left)).toBe(MIXED_SIDE_COST)
+  })
+
+  it('charges for entering by a side an edge leaves by', () => {
+    expect(occ.sideCost(C, Right, B, Left)).toBe(MIXED_SIDE_COST)
+  })
+
+  it('charges for both ends', () => {
+    expect(occ.sideCost(A, Right, B, Left)).toBe(2 * MIXED_SIDE_COST)
+  })
+
+  it('lets edges share a side the same way', () => {
+    expect(occ.sideCost(C, Up, A, Right)).toBe(0)
+    expect(occ.sideCost(B, Left, C, Down)).toBe(0)
+  })
+
+  it('leaves other sides free', () => {
+    expect(occ.sideCost(A, Down, B, Up)).toBe(0)
+  })
+})
+
 
 describe('crossing-aware routing', () => {
   it('draws an edge back into a chain on a line of its own', () => {

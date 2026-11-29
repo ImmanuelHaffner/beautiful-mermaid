@@ -542,7 +542,10 @@ export function createMapping(graph: AsciiGraph): void {
   const connected = new Set(graph.edges.map(e => `${e.from.name}\u0000${e.to.name}`))
   graph.occupancy = new EdgeOccupancy((from, to) => connected.has(`${from.name}\u0000${to.name}`))
   for (const edge of graph.edges) {
-    if (edge.bundle) graph.occupancy.record(edge.from, edge.to, edge.path)
+    if (edge.bundle && edge.path.length > 0) {
+      graph.occupancy.record(edge.from, edge.to, edge.path)
+      graph.occupancy.recordSides(edge.from, edge.startDir, edge.to, edge.endDir)
+    }
   }
 
   // Route non-bundled edges via A* and determine label positions
@@ -556,6 +559,7 @@ export function createMapping(graph: AsciiGraph): void {
 
     determinePath(graph, edge)
     graph.occupancy.record(edge.from, edge.to, edge.path)
+    graph.occupancy.recordSides(edge.from, edge.startDir, edge.to, edge.endDir)
     increaseGridSizeForPath(graph, edge.path)
     determineLabelLine(graph, edge)
   }

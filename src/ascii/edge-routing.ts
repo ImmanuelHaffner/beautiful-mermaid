@@ -163,9 +163,10 @@ interface Candidate {
 /**
  * Determine the path for an edge: the cheapest route between any side of its
  * source and any side of its target, counting steps, bends, the charge for
- * running along or across earlier edges, and `SIDE_COST` for each end on
- * another side than the flow prefers (the preferred and alternative routes,
- * which determineStartAndEndDir picks from the nodes' positions, pay none).
+ * running along or across earlier edges, `SIDE_COST` for each end on another
+ * side than the flow prefers (the preferred and alternative routes, which
+ * determineStartAndEndDir picks from the nodes' positions, pay none), and
+ * `MIXED_SIDE_COST` for each end on a side that earlier edges use the other way.
  * Ties go to the preferred route, then the alternative one.
  * Sets edge.path, edge.startDir, edge.endDir.
  *
@@ -197,7 +198,7 @@ export function determinePath(graph: AsciiGraph, edge: AsciiEdge): void {
     endDir,
     from: gridCoordDirection(edge.from.gridCoord!, startDir),
     to: gridCoordDirection(edge.to.gridCoord!, endDir),
-    sideCost,
+    sideCost: sideCost + (graph.occupancy?.sideCost(edge.from, startDir, edge.to, endDir) ?? 0),
   })
   const candidates = [
     candidate(preferredDir, preferredOppositeDir, 0),

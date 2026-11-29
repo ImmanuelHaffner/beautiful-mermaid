@@ -19,7 +19,7 @@
 // as one line skipping over the other, which shows they do not connect.
 // ============================================================================
 
-import type { AsciiNode, GridCoord } from './types.ts'
+import type { AsciiNode, Direction, GridCoord } from './types.ts'
 import { gridKey } from './types.ts'
 import type { StepCost } from './pathfinder.ts'
 
@@ -27,6 +27,12 @@ import type { StepCost } from './pathfinder.ts'
 export const OVERLAP_COST = 8
 /** Extra cost of a step across an edge the routed edge is not complete with. */
 export const CROSSING_COST = 2
+/**
+ * Extra cost of leaving a node by a side an edge enters it by, or entering by
+ * one an edge leaves by. High enough that any route keeping in and out apart
+ * wins, but not infinite: an edge must still be drawn if every side is taken.
+ */
+export const MIXED_SIDE_COST = 50
 
 /** Whether the graph has an edge `from` → `to`. */
 export type Connected = (from: AsciiNode, to: AsciiNode) => boolean
@@ -40,8 +46,15 @@ interface CellUse {
   bend: boolean
 }
 
+/** Which ends of edges a side of a node holds. */
+interface SideUse {
+  incoming: boolean
+  outgoing: boolean
+}
+
 export class EdgeOccupancy {
   private readonly cells = new Map<string, CellUse[]>()
+  private readonly sides = new Map<AsciiNode, Map<string, SideUse>>()
 
   constructor(private readonly connected: Connected) {}
 
@@ -51,6 +64,39 @@ export class EdgeOccupancy {
    */
   private compatible(from: AsciiNode, to: AsciiNode, use: CellUse): boolean {
     return this.connected(from, use.to) && this.connected(use.from, to)
+  }
+
+  private side(node: AsciiNode, dir: Direction): SideUse | undefined {
+    return this.sides.get(node)?.get(`${dir.x},${dir.y}`)
+  }
+
+  /**
+   * Record that an edge leaves `from` by its side `startDir` and enters `to` by
+   * its side `endDir`. A side holding both, once an edge leaves where another
+   * enters, reads as one edge running through the node.
+   */
+  recordSides(from: AsciiNode, startDir: Direction, to: AsciiNode, endDir: Direction): void {
+    const use = (node: AsciiNode, dir: Direction): SideUse => {
+      let bySide = this.sides.get(node)
+      if (!bySide) this.sides.set(node, (bySide = new Map()))
+      const key = `${dir.x},${dir.y}`
+      let u = bySide.get(key)
+      if (!u) bySide.set(key, (u = { incoming: false, outgoing: false }))
+      return u
+    }
+    use(from, startDir).outgoing = true
+    use(to, endDir).incoming = true
+  }
+
+  /**
+   * The cost of an edge leaving `from` by `startDir` and entering `to` by
+   * `endDir`: `MIXED_SIDE_COST` for each end on a side that holds the other kind.
+   */
+  sideCost(from: AsciiNode, startDir: Direction, to: AsciiNode, endDir: Direction): number {
+    let cost = 0
+    if (this.side(from, startDir)?.incoming) cost += MIXED_SIDE_COST
+    if (this.side(to, endDir)?.outgoing) cost += MIXED_SIDE_COST
+    return cost
   }
 
   /**

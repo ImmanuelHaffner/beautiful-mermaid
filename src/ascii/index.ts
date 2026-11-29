@@ -49,6 +49,14 @@ export interface AsciiRenderOptions {
    */
   sourceMarks?: boolean
   /**
+   * Where two lines meet head-on, from opposite sides, and continue as one,
+   * draw the junction as a V pointing the way the merged line leaves
+   * (🮦 🮧 🮤 🮥, or v ^ < > in ASCII mode) rather than a plain tee, which does not
+   * say which way the lines flow. The Unicode glyphs are from Symbols for
+   * Legacy Computing, which not every font covers. Default: false
+   */
+  mergeMarks?: boolean
+  /**
    * Color mode for output.
    * - 'none': No colors (plain text)
    * - 'auto': Auto-detect (terminal ANSI capabilities, or HTML in browsers)
@@ -115,6 +123,7 @@ export function renderMermaidASCII(
     paddingY: options.paddingY ?? 5,
     boxBorderPadding: options.boxBorderPadding ?? 1,
     sourceMarks: options.sourceMarks ?? false,
+    mergeMarks: options.mergeMarks ?? false,
     graphDirection: 'TD', // default, overridden for flowcharts below
   }
 

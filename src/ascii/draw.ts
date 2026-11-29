@@ -1282,6 +1282,65 @@ function drawSourceMarks(graph: AsciiGraph): void {
   }
 }
 
+/** By the direction the merged line leaves: the tee a head-on merge draws, and its V. */
+const MERGE_MARKS: Record<string, { tee: string; unicode: string; ascii: string }> = {
+  '0,1': { tee: '┬', unicode: '🮦', ascii: 'v' },
+  '0,-1': { tee: '┴', unicode: '🮧', ascii: '^' },
+  '-1,0': { tee: '┤', unicode: '🮤', ascii: '<' },
+  '1,0': { tee: '├', unicode: '🮥', ascii: '>' },
+}
+
+/**
+ * Draw head-on merges as a V pointing the way the merged line leaves. A cell is
+ * a head-on merge where lines enter from two opposite sides and every line
+ * through it leaves by the third: a plain tee there does not say which way
+ * they flow, and the line between two merging sources has no arrowhead, so it
+ * reads as an undirected edge between them. Only the tee such a merge draws is
+ * replaced, so a cell another line crosses keeps its `┼`, and a label wins.
+ */
+function drawMergeMarks(graph: AsciiGraph): void {
+  if (!graph.config.mergeMarks) return
+  // How each edge moves through each cell it passes, its ends aside
+  const moves = new Map<string, { cell: GridCoord; in: string; out: string }[]>()
+  for (const edge of graph.edges) {
+    const cells: GridCoord[] = []
+    for (let i = 1; i < edge.path.length; i++) {
+      const a = edge.path[i - 1]!
+      const b = edge.path[i]!
+      const dx = Math.sign(b.x - a.x)
+      const dy = Math.sign(b.y - a.y)
+      if (i === 1) cells.push(a)
+      for (let x = a.x, y = a.y; x !== b.x || y !== b.y; ) {
+        x += dx
+        y += dy
+        cells.push({ x, y })
+      }
+    }
+    for (let i = 1; i < cells.length - 1; i++) {
+      const [p, c, n] = [cells[i - 1]!, cells[i]!, cells[i + 1]!]
+      const key = `${c.x},${c.y}`
+      const move = { cell: c, in: `${c.x - p.x},${c.y - p.y}`, out: `${n.x - c.x},${n.y - c.y}` }
+      const list = moves.get(key)
+      if (list) list.push(move)
+      else moves.set(key, [move])
+    }
+  }
+  for (const list of moves.values()) {
+    const out = list[0]!.out
+    const mark = MERGE_MARKS[out]
+    if (!mark || list.some(m => m.out !== out)) continue
+    // The two moves into the cell that cross the way out, from either side
+    const [ox, oy] = out.split(',').map(Number) as [number, number]
+    const across = [`${oy},${ox}`, `${-oy},${-ox}`].map(s => s.replace(/-0/g, '0'))
+    if (!across.every(dir => list.some(m => m.in === dir))) continue
+    const { x, y } = gridToDrawingCoord(graph, list[0]!.cell)
+    const current = graph.canvas[x]?.[y]
+    if (graph.config.useAscii ? current === '+' : current === mark.tee) {
+      graph.canvas[x]![y] = graph.config.useAscii ? mark.ascii : mark.unicode
+    }
+  }
+}
+
 /**
  * Main draw function — renders the entire graph onto the canvas.
  * Drawing order matters for correct layering:
@@ -1407,6 +1466,7 @@ export function drawGraph(graph: AsciiGraph): Canvas {
 
   drawSkipOvers(graph)
   drawSourceMarks(graph)
+  drawMergeMarks(graph)
 
   // Draw subgraph labels last (on top)
   for (const sg of graph.subgraphs) {

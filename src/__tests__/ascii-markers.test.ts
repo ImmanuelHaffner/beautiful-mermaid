@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'bun:test'
 import { renderMermaidAscii } from '../ascii/index.ts'
+import { flipCanvasVertically } from '../ascii/canvas.ts'
 
 const render = (source: string, options: Parameters<typeof renderMermaidAscii>[1] = {}) =>
   renderMermaidAscii(source, { colorMode: 'none', ...options })
@@ -36,5 +37,35 @@ describe('sourceMarks', () => {
   it('is off by default, and in ASCII mode', () => {
     expect(render('graph LR\nA --> B')).not.toContain('╾')
     expect(render('graph LR\nA --> B', { sourceMarks: true, useAscii: true })).toContain('|---->')
+  })
+})
+
+describe('mergeMarks', () => {
+  // A's self-loop and C → A meet head-on between A and C, and continue down together.
+  const SELF_LOOP_MERGE = 'graph LR\nA\nB\nB --> A\nA --> A\nB --> C\nC --> A'
+
+  it('points a head-on merge the way the merged line leaves', () => {
+    expect(render(SELF_LOOP_MERGE, { mergeMarks: true })).toContain('│ A ├──🮦──┤ C │')
+    // A,B → C,D: A → D comes down, B → C up, and both continue right.
+    expect(render('graph LR\nA & B --> C & D', { mergeMarks: true })).toContain('🮥────┤')
+  })
+
+  it('leaves splits, and merges where one line runs straight on, as they are', () => {
+    for (const source of ['graph TD\nA --> B & C', 'graph TD\nA & C --> B', 'graph LR\nA --> B & C']) {
+      expect(render(source, { mergeMarks: true })).not.toMatch(/[🮤-🮧]/u)
+    }
+  })
+
+  it('flips with a bottom-to-top flowchart', () => {
+    // BT is drawn top-down and flipped, so a merge leaving down must end up leaving up.
+    expect(flipCanvasVertically([['🮦'], ['🮧']])).toEqual([['🮧'], ['🮦']])
+  })
+
+  it('falls back to an arrowhead character in ASCII mode', () => {
+    expect(render(SELF_LOOP_MERGE, { mergeMarks: true, useAscii: true })).toContain('| A |--v--| C |')
+  })
+
+  it('is off by default', () => {
+    expect(render(SELF_LOOP_MERGE)).toContain('│ A ├──┬──┤ C │')
   })
 })

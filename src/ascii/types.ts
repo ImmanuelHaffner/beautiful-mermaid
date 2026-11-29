@@ -142,6 +142,8 @@ export interface AsciiConfig {
   boxBorderPadding: number
   /** Mark the source end of directed edges (Unicode only). */
   sourceMarks?: boolean
+  /** Draw head-on merges as a V pointing the way the merged line leaves. */
+  mergeMarks?: boolean
   /** Graph direction: "LR" or "TD". */
   graphDirection: 'LR' | 'TD'
 }

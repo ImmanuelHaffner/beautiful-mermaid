@@ -11,7 +11,7 @@ import {
   Up, Down, Left, Right, UpperRight, UpperLeft, LowerRight, LowerLeft, Middle,
   gridCoordDirection,
 } from './types.ts'
-import { getPath, mergePath } from './pathfinder.ts'
+import { findPath, mergePath } from './pathfinder.ts'
 import { getEffectiveDirection, getNodeSubgraph } from './grid.ts'
 
 // ============================================================================
@@ -142,8 +142,26 @@ export function determineStartAndEndDir(
 // ============================================================================
 
 /**
+ * Route `from` → `to`, around the edges recorded in `graph.occupancy` when it is
+ * set. Returns the merged path and the extra cost of the edges it runs along or
+ * across, 0 for a path that touches none.
+ */
+function routeAround(
+  graph: AsciiGraph,
+  edge: AsciiEdge,
+  from: GridCoord,
+  to: GridCoord,
+): { path: GridCoord[]; extra: number } | null {
+  const stepCost = graph.occupancy?.stepCost(edge.from, edge.to)
+  const found = findPath(graph.grid, from, to, stepCost)
+  if (!found) return null
+  return { path: mergePath(found.path), extra: found.cost - (found.path.length - 1) }
+}
+
+/**
  * Determine the path for an edge by trying two candidate routes (preferred + alternative)
- * and picking the shorter one. Sets edge.path, edge.startDir, edge.endDir.
+ * and picking the one that runs along or across fewer earlier edges, then the one
+ * with fewer bends. Sets edge.path, edge.startDir, edge.endDir.
  *
  * When both A* paths fail (common for edges crossing subgraph boundaries), falls back
  * to a direct path using the start/end points. This ensures edges always have a path
@@ -168,43 +186,43 @@ export function determinePath(graph: AsciiGraph, edge: AsciiEdge): void {
   // Try preferred path
   const prefFrom = gridCoordDirection(edge.from.gridCoord!, preferredDir)
   const prefTo = gridCoordDirection(edge.to.gridCoord!, preferredOppositeDir)
-  let preferredPath = getPath(graph.grid, prefFrom, prefTo)
+  const preferred = routeAround(graph, edge, prefFrom, prefTo)
 
   // Try alternative path
   const altFrom = gridCoordDirection(edge.from.gridCoord!, alternativeDir)
   const altTo = gridCoordDirection(edge.to.gridCoord!, alternativeOppositeDir)
-  let alternativePath = getPath(graph.grid, altFrom, altTo)
+  const alternative = routeAround(graph, edge, altFrom, altTo)
 
-  // Case 1: Both paths found — pick the shorter one
-  if (preferredPath !== null && alternativePath !== null) {
-    preferredPath = mergePath(preferredPath)
-    alternativePath = mergePath(alternativePath)
-
-    if (preferredPath.length <= alternativePath.length) {
+  // Case 1: Both paths found — pick the one in fewer edges' way, then the simpler one
+  if (preferred && alternative) {
+    const preferPreferred = preferred.extra !== alternative.extra
+      ? preferred.extra < alternative.extra
+      : preferred.path.length <= alternative.path.length
+    if (preferPreferred) {
       edge.startDir = preferredDir
       edge.endDir = preferredOppositeDir
-      edge.path = preferredPath
+      edge.path = preferred.path
     } else {
       edge.startDir = alternativeDir
       edge.endDir = alternativeOppositeDir
-      edge.path = alternativePath
+      edge.path = alternative.path
     }
     return
   }
 
   // Case 2: Only preferred path found
-  if (preferredPath !== null) {
+  if (preferred) {
     edge.startDir = preferredDir
     edge.endDir = preferredOppositeDir
-    edge.path = mergePath(preferredPath)
+    edge.path = preferred.path
     return
   }
 
   // Case 3: Only alternative path found
-  if (alternativePath !== null) {
+  if (alternative) {
     edge.startDir = alternativeDir
     edge.endDir = alternativeOppositeDir
-    edge.path = mergePath(alternativePath)
+    edge.path = alternative.path
     return
   }
 

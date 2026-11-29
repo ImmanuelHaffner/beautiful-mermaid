@@ -14,6 +14,7 @@ import { gridKey } from './types.ts'
 import { mkCanvas, setCanvasSizeToGrid, setRoleCanvasSizeToGrid } from './canvas.ts'
 import { determinePath, determineLabelLine } from './edge-routing.ts'
 import { analyzeEdgeBundles, processBundles } from './edge-bundling.ts'
+import { EdgeOccupancy } from './edge-occupancy.ts'
 import { drawBox } from './draw.ts'
 import { maxLineWidth, lineCount } from './multiline-utils.ts'
 import { getShapeDimensions } from './shapes/index.ts'
@@ -536,6 +537,14 @@ export function createMapping(graph: AsciiGraph): void {
   // Route bundled edges through junction points
   processBundles(graph)
 
+  // Record bundled edges first, so the edges routed next go around them. A bundled
+  // edge's path runs through the junction, so its bundle shares the cells it should.
+  const connected = new Set(graph.edges.map(e => `${e.from.name}\u0000${e.to.name}`))
+  graph.occupancy = new EdgeOccupancy((from, to) => connected.has(`${from.name}\u0000${to.name}`))
+  for (const edge of graph.edges) {
+    if (edge.bundle) graph.occupancy.record(edge.from, edge.to, edge.path)
+  }
+
   // Route non-bundled edges via A* and determine label positions
   for (const edge of graph.edges) {
     // Skip edges that were already routed as part of a bundle
@@ -546,6 +555,7 @@ export function createMapping(graph: AsciiGraph): void {
     }
 
     determinePath(graph, edge)
+    graph.occupancy.record(edge.from, edge.to, edge.path)
     increaseGridSizeForPath(graph, edge.path)
     determineLabelLine(graph, edge)
   }

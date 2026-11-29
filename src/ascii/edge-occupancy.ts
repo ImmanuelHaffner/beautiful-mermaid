@@ -1,0 +1,113 @@
+// ============================================================================
+// ASCII renderer — edge occupancy for crossing-aware routing
+//
+// Edges are routed one after another, each by A* on the node grid. On its own
+// that search sees only nodes, so a later edge runs along an earlier one as
+// readily as through empty space, and where lines merge the drawing no longer
+// says which goes where.
+//
+// Merging is fine, and reads well, when the merged edges are *complete*: every
+// source among them connects to every sink among them. Edges with a common
+// source or a common sink always are (a fan-out or a fan-in), and so is
+// A,B → C,D drawn as one bus when all four edges exist. Merging edges that are
+// not complete, such as A → C with B → D, or the chain A → B with B → C,
+// suggests connections that do not exist.
+//
+// EdgeOccupancy records the cells every routed edge runs through and prices
+// them for the edges routed after it: running along edges it would not be
+// complete with costs much more than crossing them, since a crossing is drawn
+// with a glyph that shows the lines do not connect.
+// ============================================================================
+
+import type { AsciiNode, GridCoord } from './types.ts'
+import { gridKey } from './types.ts'
+import type { StepCost } from './pathfinder.ts'
+
+/** Extra cost of a step along an edge the routed edge is not complete with. */
+export const OVERLAP_COST = 8
+/** Extra cost of a step across an edge the routed edge is not complete with. */
+export const CROSSING_COST = 2
+
+/** Whether the graph has an edge `from` → `to`. */
+export type Connected = (from: AsciiNode, to: AsciiNode) => boolean
+
+interface CellUse {
+  from: AsciiNode
+  to: AsciiNode
+  horizontal: boolean
+  vertical: boolean
+  /** The edge turns, starts or ends in this cell rather than passing straight through. */
+  bend: boolean
+}
+
+export class EdgeOccupancy {
+  private readonly cells = new Map<string, CellUse[]>()
+
+  constructor(private readonly connected: Connected) {}
+
+  /**
+   * Whether `from` → `to` may share a line with `use`: merged, the two edges
+   * connect each source to each sink.
+   */
+  private compatible(from: AsciiNode, to: AsciiNode, use: CellUse): boolean {
+    return this.connected(from, use.to) && this.connected(use.from, to)
+  }
+
+  /**
+   * Record that the edge `from` → `to` runs along `path`, a list of waypoints
+   * joined by straight segments, as getPath and mergePath return them.
+   */
+  record(from: AsciiNode, to: AsciiNode, path: readonly GridCoord[]): void {
+    if (path.length === 0) return
+    const uses = new Map<string, CellUse>()
+    const use = (c: GridCoord): CellUse => {
+      const key = gridKey(c)
+      let u = uses.get(key)
+      if (!u) {
+        u = { from, to, horizontal: false, vertical: false, bend: false }
+        uses.set(key, u)
+      }
+      return u
+    }
+    use(path[0]!).bend = true
+    use(path[path.length - 1]!).bend = true
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1]!
+      const b = path[i]!
+      const dx = Math.sign(b.x - a.x)
+      const dy = Math.sign(b.y - a.y)
+      const orientation = dx !== 0 ? 'horizontal' : 'vertical'
+      let x = a.x
+      let y = a.y
+      // Both ends of a segment take its orientation, so a waypoint holds both.
+      use({ x, y })[orientation] = true
+      while (x !== b.x || y !== b.y) {
+        x += dx
+        y += dy
+        use({ x, y })[orientation] = true
+      }
+    }
+    for (const [key, u] of uses) {
+      if (u.horizontal && u.vertical) u.bend = true
+      const list = this.cells.get(key)
+      if (list) list.push(u)
+      else this.cells.set(key, [u])
+    }
+  }
+
+  /** The step cost for routing `from` → `to` around the edges recorded so far. */
+  stepCost(from: AsciiNode, to: AsciiNode): StepCost {
+    return (cell, dir) => {
+      const list = this.cells.get(gridKey(cell))
+      if (!list) return 0
+      const horizontal = dir.y === 0
+      let cost = 0
+      for (const u of list) {
+        if (this.compatible(from, to, u)) continue
+        const along = u.bend || (horizontal ? u.horizontal : u.vertical)
+        cost = Math.max(cost, along ? OVERLAP_COST : CROSSING_COST)
+      }
+      return cost
+    }
+  }
+}

@@ -7,6 +7,7 @@
 // ============================================================================
 
 import type { NodeShape } from '../types.ts'
+import type { EdgeOccupancy } from './edge-occupancy.ts'
 
 // Re-export NodeShape for convenience
 export type { NodeShape }
@@ -161,6 +162,8 @@ export interface AsciiGraph {
   offsetY: number
   /** Edge bundles for parallel link visualization. Set during bundling analysis. */
   bundles: EdgeBundle[]
+  /** Cells taken by the edges routed so far, which later edges are routed around. Set during layout. */
+  occupancy?: EdgeOccupancy
 }
 
 // ============================================================================

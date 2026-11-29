@@ -340,6 +340,8 @@ const VERTICAL_FLIP_MAP: Record<string, string> = {
   '╵': '╷', '╷': '╵',
   // Source marks (heavy at the box an edge leaves)
   '╿': '╽', '╽': '╿',
+  // Arrowheads on a box border
+  '🭭': '🭯', '🭯': '🭭',
   // Merge marks (the merged line leaves down or up)
   '🮦': '🮧', '🮧': '🮦',
 }

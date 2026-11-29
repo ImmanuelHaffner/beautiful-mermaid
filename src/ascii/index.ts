@@ -57,6 +57,14 @@ export interface AsciiRenderOptions {
    */
   mergeMarks?: boolean
   /**
+   * Draw a vertical arrowhead on the border of the box it enters (🭭 🭯),
+   * with the line running on into its cell. ▼ and ▲ are sized by a cell's
+   * width, so in a cell twice as tall they float apart from the line above or
+   * below them; these glyphs reach the cell's edge. Unicode only; from Symbols
+   * for Legacy Computing, which not every font covers. Default: false
+   */
+  borderArrowheads?: boolean
+  /**
    * Color mode for output.
    * - 'none': No colors (plain text)
    * - 'auto': Auto-detect (terminal ANSI capabilities, or HTML in browsers)
@@ -124,6 +132,7 @@ export function renderMermaidASCII(
     boxBorderPadding: options.boxBorderPadding ?? 1,
     sourceMarks: options.sourceMarks ?? false,
     mergeMarks: options.mergeMarks ?? false,
+    borderArrowheads: options.borderArrowheads ?? false,
     graphDirection: 'TD', // default, overridden for flowcharts below
   }
 

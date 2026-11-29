@@ -144,6 +144,8 @@ export interface AsciiConfig {
   sourceMarks?: boolean
   /** Draw head-on merges as a V pointing the way the merged line leaves. */
   mergeMarks?: boolean
+  /** Draw vertical arrowheads on the border of the box they enter (Unicode only). */
+  borderArrowheads?: boolean
   /** Graph direction: "LR" or "TD". */
   graphDirection: 'LR' | 'TD'
 }

@@ -1341,6 +1341,35 @@ function drawMergeMarks(graph: AsciiGraph): void {
   }
 }
 
+/** Characters a line can arrive from above by, and from below by. */
+const CONNECTS_DOWN = new Set(['│', '┆', '┃', '┐', '┌', '┬', '┼', '├', '┤', '╿', '╽'])
+const CONNECTS_UP = new Set(['│', '┆', '┃', '┘', '└', '┴', '┼', '├', '┤', '╿', '╽'])
+
+/**
+ * Move each vertical arrowhead onto the border of the box it points into, as a
+ * triangle reaching the cell's edge (🭭, 🭯), and run its line on into the
+ * cell it leaves. Only an arrowhead whose next cell is a plain `─` border and
+ * whose line reaches it is moved; a dotted or thick line keeps its style.
+ */
+function drawBorderArrowheads(graph: AsciiGraph): void {
+  if (graph.config.useAscii || !graph.config.borderArrowheads) return
+  const { canvas, roleCanvas } = graph
+  for (let x = 0; x < canvas.length; x++) {
+    const col = canvas[x]!
+    for (let y = 0; y < col.length; y++) {
+      if (roleCanvas[x]?.[y] !== 'arrow') continue
+      const dy = col[y] === '▼' ? 1 : col[y] === '▲' ? -1 : 0
+      if (dy === 0 || col[y + dy] !== '─') continue
+      const behind = col[y - dy]
+      if (!behind || !(dy > 0 ? CONNECTS_DOWN : CONNECTS_UP).has(behind)) continue
+      col[y] = behind === '┆' || behind === '┃' ? behind : '│'
+      col[y + dy] = dy > 0 ? '🭭' : '🭯'
+      roleCanvas[x]![y] = 'line'
+      roleCanvas[x]![y + dy] = 'arrow'
+    }
+  }
+}
+
 /**
  * Main draw function — renders the entire graph onto the canvas.
  * Drawing order matters for correct layering:
@@ -1467,6 +1496,7 @@ export function drawGraph(graph: AsciiGraph): Canvas {
   drawSkipOvers(graph)
   drawSourceMarks(graph)
   drawMergeMarks(graph)
+  drawBorderArrowheads(graph)
 
   // Draw subgraph labels last (on top)
   for (const sg of graph.subgraphs) {

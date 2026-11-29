@@ -69,3 +69,28 @@ describe('mergeMarks', () => {
     expect(render(SELF_LOOP_MERGE)).toContain('│ A ├──┬──┤ C │')
   })
 })
+
+describe('borderArrowheads', () => {
+  it('draws a vertical arrowhead on the border, with the line running into its cell', () => {
+    const lines = render('graph TD\nA --> B', { borderArrowheads: true }).split('\n').map(l => l.trimEnd())
+    const border = lines.indexOf('┌─🭭─┐')
+    expect(border).toBeGreaterThan(0)
+    expect(lines[border - 1]).toBe('  │')
+    expect(render('graph TD\nA --> B', { borderArrowheads: true })).not.toContain('▼')
+  })
+
+  it('points up into a box from below', () => {
+    expect(render('graph BT\nA --> B', { borderArrowheads: true })).toContain('└─🭯─┘')
+  })
+
+  it('keeps the style of a dotted line', () => {
+    const lines = render('graph TD\nA -.-> B', { borderArrowheads: true }).split('\n').map(l => l.trimEnd())
+    expect(lines[lines.indexOf('┌─🭭─┐') - 1]).toBe('  ┆')
+  })
+
+  it('leaves horizontal arrowheads, ASCII mode and the default as they are', () => {
+    expect(render('graph LR\nA --> B', { borderArrowheads: true })).toContain('─►│ B')
+    expect(render('graph TD\nA --> B', { borderArrowheads: true, useAscii: true })).toContain('v')
+    expect(render('graph TD\nA --> B')).toContain('▼')
+  })
+})

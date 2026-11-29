@@ -12,6 +12,8 @@ import {
   gridCoordDirection,
 } from './types.ts'
 import { findPath, heuristic, mergePath } from './pathfinder.ts'
+import type { StepCost } from './pathfinder.ts'
+import { laneStepCost } from './layer-plan.ts'
 import { getEffectiveDirection, getNodeSubgraph } from './grid.ts'
 
 // ============================================================================
@@ -166,7 +168,9 @@ interface Candidate {
  * running along or across earlier edges, `SIDE_COST` for each end on another
  * side than the flow prefers (the preferred and alternative routes, which
  * determineStartAndEndDir picks from the nodes' positions, pay none), and
- * `MIXED_SIDE_COST` for each end on a side that earlier edges use the other way.
+ * `MIXED_SIDE_COST` for each end on a side that earlier edges use the other way,
+ * and, for a long edge given a lane, `LANE_COST` for each step off it on a level
+ * it passes.
  * Ties go to the preferred route, then the alternative one.
  * Sets edge.path, edge.startDir, edge.endDir.
  *
@@ -222,7 +226,11 @@ export function determinePath(graph: AsciiGraph, edge: AsciiEdge): void {
   const order = candidates.map((_, i) => i).sort((a, b) =>
     lowerBound(candidates[a]!) - lowerBound(candidates[b]!) || a - b)
 
-  const stepCost = graph.occupancy?.stepCost(edge.from, edge.to)
+  const occupancyCost = graph.occupancy?.stepCost(edge.from, edge.to)
+  const laneCost = graph.lanes && laneStepCost(graph, graph.lanes, edge)
+  const stepCost: StepCost | undefined = occupancyCost && laneCost
+    ? (cell, dir) => occupancyCost(cell, dir) + laneCost(cell, dir)
+    : occupancyCost ?? laneCost
   let best: { index: number; total: number; path: GridCoord[] } | null = null
   for (const i of order) {
     const c = candidates[i]!

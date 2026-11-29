@@ -19,6 +19,7 @@
 import type { MermaidGraph } from '../types.ts'
 import type { AsciiEdge, AsciiGraph, AsciiNode, GridCoord } from './types.ts'
 import type { ElkNode } from 'elkjs'
+import type { StepCost } from './pathfinder.ts'
 import { convertToElkFormat } from '../layout-engine.ts'
 import { elkLayoutSync } from '../elk-instance.ts'
 import { reserveSpotInGrid } from './grid.ts'
@@ -37,7 +38,12 @@ export interface LayerPlan {
 export interface Lanes {
   /** The grid line across the flow each long edge passes its levels on. */
   line: Map<AsciiEdge, number>
+  /** The levels it passes, by the first grid line along the flow each takes. */
+  levels: Map<AsciiEdge, Set<number>>
 }
+
+/** Extra cost of a step by a long edge onto a level it passes, anywhere but on its lane. */
+export const LANE_COST = 4
 
 /**
  * Place every node at its planned level and position, and give each long edge
@@ -80,7 +86,27 @@ export function placePlan(graph: AsciiGraph, plan: LayerPlan): Lanes {
   for (const { node, pos, level } of packed.nodes) {
     reserveSpotInGrid(graph, node, at(level * 4, pos), graph.config.graphDirection)
   }
-  return { line }
+  const levels = new Map<AsciiEdge, Set<number>>()
+  plan.levels.forEach((items, level) => {
+    for (const item of items) {
+      if (item.kind !== 'lane') continue
+      for (const e of item.edges) levels.set(e, (levels.get(e) ?? new Set()).add(level * 4))
+    }
+  })
+  return { line, levels }
+}
+
+/** The step cost keeping a long edge on its lane where it passes a level. */
+export function laneStepCost(graph: AsciiGraph, lanes: Lanes, edge: AsciiEdge): StepCost | undefined {
+  const line = lanes.line.get(edge)
+  const levels = lanes.levels.get(edge)
+  if (line === undefined || !levels) return undefined
+  const lr = graph.config.graphDirection === 'LR'
+  return cell => {
+    const flow = lr ? cell.x : cell.y
+    const cross = lr ? cell.y : cell.x
+    return flow % 4 < 3 && levels.has(flow - (flow % 4)) && cross !== line ? LANE_COST : 0
+  }
 }
 
 /**

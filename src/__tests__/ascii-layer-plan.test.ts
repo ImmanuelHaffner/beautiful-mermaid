@@ -6,7 +6,7 @@ import { describe, it, expect } from 'bun:test'
 import { parseMermaid } from '../parser.ts'
 import { convertToAsciiGraph } from '../ascii/converter.ts'
 import { createMapping } from '../ascii/grid.ts'
-import { backEdges } from '../ascii/layer-plan.ts'
+import { backEdges, laneStepCost, LANE_COST } from '../ascii/layer-plan.ts'
 import type { AsciiConfig, AsciiEdge, AsciiGraph } from '../ascii/types.ts'
 
 function graphOf(source: string, elkLayers = true): AsciiGraph {
@@ -96,3 +96,24 @@ describe('planLayers', () => {
   })
 })
 
+describe('laneStepCost', () => {
+  it('charges a long edge for leaving its lane on a level it passes, and nothing elsewhere', () => {
+    const graph = graphOf(LAYERS)
+    createMapping(graph)
+    const edge = edgeOf(graph, 'GW', 'S3')
+    const cost = laneStepCost(graph, graph.lanes!, edge)!
+    const line = graph.lanes!.line.get(edge)!
+    const level = row(graph, 'GW') + 4
+    const down = { x: 0, y: 1 }
+    expect(cost({ x: line, y: level + 1 }, down)).toBe(0)
+    expect(cost({ x: line + 2, y: level + 1 }, down)).toBe(LANE_COST)
+    // The row between two levels belongs to neither.
+    expect(cost({ x: line + 2, y: level + 3 }, down)).toBe(0)
+  })
+
+  it('charges nothing to an edge without a lane', () => {
+    const graph = graphOf(LAYERS)
+    createMapping(graph)
+    expect(laneStepCost(graph, graph.lanes!, edgeOf(graph, 'GW', 'S1'))).toBeUndefined()
+  })
+})

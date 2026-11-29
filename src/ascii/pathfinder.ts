@@ -136,10 +136,13 @@ function isFreeInGrid(grid: Map<string, AsciiNode>, c: GridCoord): boolean {
 }
 
 /**
- * How far beyond the occupied grid, and beyond both endpoints, a path may stray.
- * One cell is enough to route around the outermost node; the second is slack.
+ * How far beyond the cells that shape the search a path may stray. Beyond them
+ * every cell is free and every step costs what the step it would be pulled back
+ * onto costs, so a path straying farther can be pulled back onto the ring one
+ * cell outside them: that drops steps and never adds a bend. One cell loses no
+ * cheapest path.
  */
-const SEARCH_MARGIN = 2
+const SEARCH_MARGIN = 1
 
 /**
  * Extra cost, beyond the one every step costs, of stepping into `cell` while
@@ -177,10 +180,14 @@ function stateKey(c: GridCoord, heading: number): string {
  * is free to go any way. Counting bends as cost makes the straightest of the
  * shortest paths the cheapest, so the heuristic can be a true lower bound.
  *
- * The search is confined to the bounding box of the occupied grid and both
- * endpoints, widened by `SEARCH_MARGIN`. The grid is otherwise unbounded, so an
- * unreachable target (e.g. a cell above a node on row 0, enclosed by the node
- * and the grid's edge) would make A* expand cells until memory runs out.
+ * The search is confined to the bounding box of the occupied grid, both
+ * endpoints and `priced`, widened by `SEARCH_MARGIN`. The grid is otherwise
+ * unbounded, so an unreachable target (e.g. a cell above a node on row 0,
+ * enclosed by the node and the grid's edge) would make A* expand cells until
+ * memory runs out. `priced` is the farthest corner of the cells `stepCost`
+ * charges differently from the cells beyond them in their row or column, such
+ * as those of edges routed before: a box that left them out would cut off the
+ * paths around them.
  *
  * With `maxCost`, paths costing more are not searched, and null is returned
  * when every path does. Since the heuristic is consistent, no cell costing more
@@ -192,9 +199,10 @@ export function findPath(
   to: GridCoord,
   stepCost?: StepCost,
   maxCost = Infinity,
+  priced?: GridCoord,
 ): FoundPath | null {
-  let maxX = Math.max(from.x, to.x)
-  let maxY = Math.max(from.y, to.y)
+  let maxX = Math.max(from.x, to.x, priced?.x ?? 0)
+  let maxY = Math.max(from.y, to.y, priced?.y ?? 0)
   for (const key of grid.keys()) {
     const comma = key.indexOf(',')
     maxX = Math.max(maxX, Number(key.slice(0, comma)))

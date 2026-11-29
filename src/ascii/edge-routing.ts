@@ -231,13 +231,20 @@ export function determinePath(graph: AsciiGraph, edge: AsciiEdge): void {
   const stepCost: StepCost | undefined = occupancyCost && laneCost
     ? (cell, dir) => occupancyCost(cell, dir) + laneCost(cell, dir)
     : occupancyCost ?? laneCost
+  // Earlier edges are priced where they run; a lane costs the same everywhere off its line.
+  const priced = { ...(graph.occupancy?.extent() ?? { x: 0, y: 0 }) }
+  const line = laneCost && graph.lanes!.line.get(edge)
+  if (line !== undefined) {
+    if (graph.config.graphDirection === 'LR') priced.y = Math.max(priced.y, line)
+    else priced.x = Math.max(priced.x, line)
+  }
   let best: { index: number; total: number; path: GridCoord[] } | null = null
   for (const i of order) {
     const c = candidates[i]!
     // A route tying the best one still wins if it comes earlier, so ties are searched.
     if (best && lowerBound(c) > best.total) break
     const budget = best ? best.total - c.sideCost : Infinity
-    const found = findPath(graph.grid, c.from, c.to, stepCost, budget)
+    const found = findPath(graph.grid, c.from, c.to, stepCost, budget, priced)
     if (!found) continue
     const total = found.cost + c.sideCost
     if (!best || total < best.total || (total === best.total && i < best.index)) {

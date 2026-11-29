@@ -3,6 +3,7 @@
  */
 import { describe, it, expect } from 'bun:test'
 import { getPath, findPath, heuristic, BEND_COST } from '../ascii/pathfinder.ts'
+import type { StepCost } from '../ascii/pathfinder.ts'
 import { renderMermaidAscii } from '../ascii/index.ts'
 import type { AsciiNode } from '../ascii/types.ts'
 import { gridKey } from '../ascii/types.ts'
@@ -29,6 +30,14 @@ describe('getPath', () => {
     // Negative coordinates are never free, so (1,-1) cannot be reached.
     expect(getPath(gridWithNode(0, 0), { x: 1, y: 5 }, { x: 1, y: -1 })).toBeNull()
   })
+
+  it('may route beyond the cells a step cost prices', () => {
+    // Two earlier edges run down columns 3 and 4, beside the node; running along them costs more than going around.
+    const alongEarlierEdges: StepCost = (cell, dir) => (dir.y !== 0 && (cell.x === 3 || cell.x === 4) ? 8 : 0)
+    const found = findPath(gridWithNode(0, 2), { x: 1, y: 1 }, { x: 1, y: 5 }, alongEarlierEdges, Infinity, { x: 4, y: 5 })
+    expect(found!.path.some(c => c.x === 5)).toBe(true)
+    expect(found!.cost).toBe(12 + 2 * BEND_COST)
+  })
 })
 
 describe('findPath', () => {
@@ -41,7 +50,8 @@ describe('findPath', () => {
 
   it('detours around expensive cells', () => {
     // Column 1, rows 0-1, is expensive; row 2 is not, so the path dips below.
-    const found = findPath(new Map(), { x: 0, y: 0 }, { x: 2, y: 0 }, c => (c.x === 1 && c.y < 2 ? 10 : 0))
+    const found = findPath(new Map(), { x: 0, y: 0 }, { x: 2, y: 0 }, c => (c.x === 1 && c.y < 2 ? 10 : 0), Infinity,
+      { x: 1, y: 1 })
     expect(found!.path.some(c => c.x === 1 && c.y < 2)).toBe(false)
     // Six steps, and two bends: down, then across, then up
     expect(found!.cost).toBe(6 + 2 * BEND_COST)

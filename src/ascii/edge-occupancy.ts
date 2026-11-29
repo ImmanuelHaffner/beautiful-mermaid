@@ -55,8 +55,14 @@ interface SideUse {
 export class EdgeOccupancy {
   private readonly cells = new Map<string, CellUse[]>()
   private readonly sides = new Map<AsciiNode, Map<string, SideUse>>()
+  private readonly far: GridCoord = { x: 0, y: 0 }
 
   constructor(private readonly connected: Connected) {}
+
+  /** The farthest corner of the cells recorded edges run through, beyond which no step is priced. */
+  extent(): GridCoord {
+    return { ...this.far }
+  }
 
   /**
    * Whether `from` → `to` may share a line with `use`: merged, the two edges
@@ -132,6 +138,10 @@ export class EdgeOccupancy {
         y += dy
         use({ x, y })[orientation] = true
       }
+    }
+    for (const c of path) {
+      this.far.x = Math.max(this.far.x, c.x)
+      this.far.y = Math.max(this.far.y, c.y)
     }
     for (const [key, u] of uses) {
       if (u.horizontal && u.vertical) u.bend = true
